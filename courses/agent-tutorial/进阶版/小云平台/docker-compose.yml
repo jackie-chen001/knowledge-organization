@@ -1,0 +1,13 @@
+# 小云平台 zero-dependency demo.
+# NOTE: this uses the python:3.12-slim base image. If it is not present locally,
+# Docker will need to pull it (check your network environment before running).
+services:
+  platform:
+    build: .
+    ports:
+      - "9200:9200"   # gateway
+      - "9300:9300"   # orchestrator
+      - "9100:9100"   # mock upstream
+    volumes:
+      - ./data:/data
+    command: ["python3", "platform.py", "--db", "/data/xiaoyun.db"]

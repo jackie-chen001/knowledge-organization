@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>渲染流水线实验</title>
+<style>
+  body { font: 15px/1.6 system-ui, sans-serif; margin: 24px; max-width: 720px; }
+  .stage { position: relative; height: 70px; margin: 10px 0; background: #f1f5f9; border-radius: 10px; overflow: hidden; }
+  .box { position: absolute; top: 13px; left: 12px; width: 44px; height: 44px; border-radius: 10px; }
+  .layout { background: #60a5fa; animation: a 1.6s linear infinite alternate; }
+  .paint { background: #f472b6; animation: b .8s ease-in-out infinite alternate; }
+  .composite { background: #34d399; will-change: transform; animation: c 1.6s linear infinite alternate; }
+  @keyframes a { to { left: 280px; } }
+  @keyframes b { to { background: #fbbf24; box-shadow: 0 0 0 10px #fde68a; } }
+  @keyframes c { to { transform: translateX(280px); } }
+  .paused .box { animation-play-state: paused; }
+</style>
+<body>
+<h1>渲染流水线实验</h1>
+<p>DevTools → Rendering：勾选 Paint flashing、Layer borders；Performance 录制几秒。</p>
+<p>① left 动画（Layout→Paint→Composite）</p><div class="stage"><div class="box layout"></div></div>
+<p>② background-color + box-shadow（Paint→Composite）</p><div class="stage"><div class="box paint"></div></div>
+<p>③ transform，独立合成层（Composite）</p><div class="stage"><div class="box composite"></div></div>
+<button id="pause">暂停动画</button><button id="block">阻塞主线程 1000ms</button>
+<p id="fps">rAF：统计中…</p><pre id="log" aria-live="polite">日志：</pre>
+<script>
+  const logEl = document.querySelector('#log');
+  const write = (s) => { logEl.textContent += '\n' + s; };
+  const pauseBtn = document.querySelector('#pause');
+  pauseBtn.onclick = () => {
+    const paused = document.body.classList.toggle('paused');
+    pauseBtn.textContent = paused ? '继续动画' : '暂停动画';
+  };
+  document.querySelector('#block').onclick = () => {
+    const start = performance.now();
+    while (performance.now() - start < 1000) {} // 纯忙等
+    write('主线程忙等结束');
+  };
+  let frames = 0, last = performance.now(), windowStart = last, worst = 0;
+  function tick(now) {
+    frames++;
+    if (now - last > 25) worst = Math.max(worst, now - last);
+    last = now;
+    if (now - windowStart >= 1000) {
+      document.querySelector('#fps').textContent =
+        `rAF：${frames} 帧/秒；最大帧间隔 ${Math.round(worst)}ms`;
+      frames = 0; worst = 0; windowStart = now;
+    }
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+  if (PerformanceObserver.supportedEntryTypes?.includes('longtask')) {
+    new PerformanceObserver((l) => l.getEntries().forEach((e) =>
+      write(`长任务：${Math.round(e.duration)}ms`))).observe({ type: 'longtask', buffered: true });
+  }
+</script>
+</body>
+</html>

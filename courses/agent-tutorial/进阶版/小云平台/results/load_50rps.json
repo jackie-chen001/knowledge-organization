@@ -1,0 +1,17 @@
+{
+  "url": "http://127.0.0.1:9211/v1/chat/completions",
+  "rate_per_sec": 50.0,
+  "duration_sec": 3.0,
+  "requests": 150,
+  "wall_sec": 2.992,
+  "status_counts": {
+    "200": 150
+  },
+  "latency_ms": {
+    "avg": 3.84,
+    "p50": 3.35,
+    "p95": 5.42,
+    "p99": 7.73,
+    "max": 21.29
+  }
+}

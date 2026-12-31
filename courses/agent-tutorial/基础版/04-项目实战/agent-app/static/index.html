@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>小云 · 公司知识助手</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="brand">
+        <div class="logo">云</div>
+        <div class="brand-text">
+          <h1>小云</h1>
+          <p>公司知识助手 · Agent 演示</p>
+        </div>
+      </div>
+      <div class="actions">
+        <span id="status" class="status"><i class="dot"></i> 连接中…</span>
+        <button id="new-chat" class="ghost" type="button">新对话</button>
+      </div>
+    </header>
+
+    <main id="messages" class="messages">
+      <div class="welcome">
+        <h2>你好，我是小云 👋</h2>
+        <p>我可以查公司制度、产品资料，也能帮你做计算。试着问我：</p>
+        <div class="suggestions">
+          <button type="button" data-q="上海出差住宿标准是多少？">上海出差住宿标准</button>
+          <button type="button" data-q="报销需要哪些材料？">报销需要哪些材料</button>
+          <button type="button" data-q="3 个人去上海出差 2 天，住宿大概多少钱？">差旅费用计算</button>
+          <button type="button" data-q="现在几点？">现在几点</button>
+        </div>
+      </div>
+    </main>
+
+    <footer class="composer">
+      <div class="input-wrap">
+        <textarea id="input" rows="1" placeholder="输入问题，Enter 发送，Shift+Enter 换行"></textarea>
+        <button id="send" class="send" type="button">发送</button>
+      </div>
+      <p class="hint">演示项目，回答仅供参考。涉及公司制度请以正式文件为准。</p>
+    </footer>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

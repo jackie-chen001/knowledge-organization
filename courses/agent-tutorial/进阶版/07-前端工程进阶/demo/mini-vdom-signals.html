@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>VDOM vs Signals</title>
+<body>
+<h1>VDOM vs Signals</h1>
+<div id="v"></div>
+<p>A=<output id="a">0</output> B=<output id="b">0</output> A+B=<output id="s">0</output></p>
+<button id="ia">A+1</button><button id="ib">B+1</button>
+<script>
+  // A. 极简虚拟 DOM：整棵树重建，再按节点 diff
+  const h = (tag, props, ...children) => ({ tag, props: props || {}, children: children.flat() });
+  const create = (v) => {
+    if (typeof v !== 'object') return document.createTextNode(String(v));
+    const el = document.createElement(v.tag);
+    el.onclick = v.props.onclick || null;
+    v.children.forEach((c) => el.append(create(c)));
+    return el;
+  };
+  function patch(node, oldV, newV) {
+    const ot = typeof oldV !== 'object', nt = typeof newV !== 'object';
+    if (ot || nt) {
+      if (ot && nt) { if (oldV !== newV) node.nodeValue = String(newV); return node; }
+      const next = create(newV); node.replaceWith(next); return next;
+    }
+    if (oldV.tag !== newV.tag) { const next = create(newV); node.replaceWith(next); return next; }
+    node.onclick = newV.props.onclick || null;
+    const ok = oldV.children, nk = newV.children;
+    for (let i = 0; i < nk.length; i++) {
+      if (i < node.childNodes.length) patch(node.childNodes[i], ok[i], nk[i]);
+      else node.append(create(nk[i]));
+    }
+    while (node.childNodes.length > nk.length) node.lastChild.remove();
+    return node;
+  }
+  let state = { a: 0, b: 0 }, root = null, oldTree = null;
+  const view = () => h('section', null,
+    h('p', null, `A=${state.a} B=${state.b} A+B=${state.a + state.b}`),
+    h('button', { onclick: () => { state.a++; render(); } }, 'A+1'),
+    h('button', { onclick: () => { state.b++; render(); } }, 'B+1'));
+  function render() {
+    const next = view();
+    if (root) root = patch(root, oldTree, next);
+    else { root = create(next); document.querySelector('#v').append(root); }
+    oldTree = next;
+  }
+  render();
+
+  // B. 极简 Signals：依赖收集 + 微任务批量调度
+  let active = null, pending = new Set(), flushing = false;
+  const schedule = (fn) => { pending.add(fn); if (!flushing) { flushing = true; queueMicrotask(flush); } };
+  function flush() {
+    try { while (pending.size) { const jobs = [...pending]; pending.clear(); jobs.forEach((j) => j()); } }
+    finally { flushing = false; }
+  }
+  function signal(v) {
+    const subs = new Set();
+    return {
+      get() { if (active) subs.add(active); return v; },
+      set(n) { if (Object.is(v, n)) return; v = n; [...subs].forEach(schedule); }
+    };
+  }
+  function effect(fn) { const run = () => { active = run; try { fn(); } finally { active = null; } }; run(); }
+  function computed(derive) { const r = signal(); effect(() => r.set(derive())); return () => r.get(); }
+  const a = signal(0), b = signal(0), sum = computed(() => a.get() + b.get());
+  effect(() => { document.querySelector('#a').textContent = a.get(); });
+  effect(() => { document.querySelector('#b').textContent = b.get(); });
+  effect(() => { document.querySelector('#s').textContent = sum(); });
+  document.querySelector('#ia').onclick = () => a.set(a.get() + 1);
+  document.querySelector('#ib').onclick = () => b.set(b.get() + 1);
+</script>
+</body>
+</html>

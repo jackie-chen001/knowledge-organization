@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>事件循环实验</title>
+<body>
+<h1>事件循环 / 微任务实验</h1>
+<p>打开 DevTools Console 看输出；先预测顺序再运行。</p>
+<button id="run">运行顺序题</button>
+<button id="block">阻塞主线程 1500ms</button>
+<p id="status">空闲</p>
+<div id="spinner" style="width:40px;height:40px;background:#2563eb;border-radius:8px"></div>
+<pre id="out"></pre>
+<script>
+  const out = document.querySelector('#out');
+  const log = (s) => { out.textContent += s + '\n'; };
+  document.querySelector('#run').onclick = () => {
+    out.textContent = '';
+    log('1: script start');
+    setTimeout(() => log('2: timeout'), 0);
+    Promise.resolve().then(() => log('3: then'));
+    queueMicrotask(() => log('3.5: microtask'));
+    (async () => {
+      log('4: async start');
+      await null;
+      log('5: after await');
+    })();
+    log('6: script end');
+  };
+  document.querySelector('#block').onclick = () => {
+    document.querySelector('#status').textContent = '阻塞中…';
+    const start = performance.now();
+    while (performance.now() - start < 1500) {}
+    document.querySelector('#status').textContent = '恢复响应';
+  };
+  let angle = 0;
+  (function spin() {
+    angle = (angle + 3) % 360;
+    spinner.style.transform = `rotate(${angle}deg)`;
+    requestAnimationFrame(spin);
+  })();
+</script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+name: Agent Tutorial Tests
+
+on:
+  push:
+    paths:
+      - "courses/agent-tutorial/进阶版/小云平台/**"
+      - ".github/workflows/agent-tutorial-tests.yml"
+  pull_request:
+    paths:
+      - "courses/agent-tutorial/进阶版/小云平台/**"
+      - ".github/workflows/agent-tutorial-tests.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run zero-dependency platform tests
+        working-directory: "courses/agent-tutorial/进阶版/小云平台"
+        run: python3 -m unittest discover -s tests -v

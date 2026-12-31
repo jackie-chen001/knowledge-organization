@@ -1,0 +1,116 @@
+# Nginx reference (teaching). Test with: nginx -t -c /path/to/this.conf
+# Assumes an upstream app on 127.0.0.1:8000 and optional TLS certs (generate local ones for lab).
+
+worker_processes auto;
+worker_shutdown_timeout 30s;
+
+events {
+    worker_connections 4096;
+}
+
+http {
+    # Basic logging with upstream timing variables.
+    log_format upstream_time '$remote_addr - $request_id "$request" $status '
+                             'rt=$request_time urt=$upstream_response_time '
+                             'ua=$upstream_addr us=$upstream_status ucs=$upstream_cache_status';
+    access_log logs/access.log upstream_time;
+
+    upstream app {
+        zone app_state 64k;
+        least_conn;
+        server 127.0.0.1:8000 max_fails=3 fail_timeout=10s;
+        # server 127.0.0.1:8001 backup;
+        keepalive 32;
+    }
+
+    # Rate limiting (per instance; multi-instance needs a shared edge limiter).
+    limit_req_zone $binary_remote_addr zone=req_ip:10m rate=10r/s;
+    limit_conn_zone $binary_remote_addr zone=conn_ip:10m;
+
+    server {
+        listen 8080;
+        server_name _;
+        client_max_body_size 2m;
+
+        # Security headers (always => also on 4xx/5xx).
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+
+        limit_req zone=req_ip burst=20 nodelay;
+        limit_req_status 429;
+        limit_conn conn_ip 20;
+        limit_conn_status 429;
+
+        location /api/ {
+            proxy_pass http://app;
+            proxy_http_version 1.1;
+            proxy_set_header Connection "";
+            proxy_set_header Host $host;
+            # Only trust proxy headers from a known proxy; overwrite at the boundary.
+            proxy_set_header X-Forwarded-For $remote_addr;
+            proxy_set_header X-Forwarded-Proto $scheme;
+
+            proxy_connect_timeout 2s;
+            proxy_send_timeout 10s;
+            proxy_read_timeout 30s;
+
+            # Retry only idempotent upstream failures; POST is not retried by default.
+            proxy_next_upstream error timeout http_502 http_503 http_504;
+            proxy_next_upstream_tries 2;
+            proxy_next_upstream_timeout 3s;
+        }
+
+        # SSE / streaming endpoint: disable buffering, caching and gzip.
+        location /events {
+            proxy_pass http://app;
+            proxy_http_version 1.1;
+            proxy_set_header Connection "";
+            proxy_buffering off;
+            proxy_cache off;
+            gzip off;
+            proxy_read_timeout 65s;   # app should send heartbeat every 15-20s
+        }
+
+        # WebSocket endpoint.
+        location /ws {
+            proxy_pass http://app;
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection "upgrade";
+            proxy_read_timeout 3600s;
+        }
+
+        # Static hashed assets.
+        location /assets/ {
+            root /srv/app;
+            add_header Cache-Control "public, max-age=31536000, immutable" always;
+            gzip_static on;
+        }
+
+        # HTML entry should revalidate.
+        location = /index.html {
+            root /srv/app;
+            add_header Cache-Control "no-cache" always;
+        }
+
+        location / {
+            proxy_pass http://app;
+            proxy_http_version 1.1;
+            proxy_set_header Connection "";
+            proxy_set_header Host $host;
+        }
+    }
+
+    # TLS example (uncomment after generating certs for local lab):
+    # server {
+    #     listen 8443 ssl;
+    #     http2 on;
+    #     server_name app.example.test;
+    #     ssl_certificate     /etc/nginx/tls/fullchain.pem;
+    #     ssl_certificate_key /etc/nginx/tls/privkey.pem;
+    #     ssl_protocols TLSv1.2 TLSv1.3;
+    #     ssl_session_cache shared:SSL:10m;
+    #     ssl_session_timeout 1d;
+    #     location / { proxy_pass http://app; }
+    # }
+}

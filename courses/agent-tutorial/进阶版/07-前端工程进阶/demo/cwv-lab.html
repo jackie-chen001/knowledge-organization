@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Core Web Vitals 本地实验</title>
+<style>
+  body { font: 15px/1.6 system-ui, sans-serif; max-width: 760px; margin: 0 auto; padding: 24px; }
+  #hero img { max-width: 100%; height: auto; display: block; border-radius: 8px; }
+  .banner { padding: 16px; background: #fef3c7; border: 1px solid #f59e0b; border-radius: 8px; }
+  #m { position: sticky; top: 0; background: #111827; color: #e5e7eb; padding: 12px; border-radius: 8px; white-space: pre-wrap; font-family: monospace; }
+  .card { padding: 20px; background: #f8fafc; border-radius: 12px; margin: 16px 0; }
+</style>
+<script>
+  const has = (t) => PerformanceObserver.supportedEntryTypes?.includes(t);
+  const cwv = { lcp: null, cls: has('layout-shift') ? 0 : null, inp: null };
+  const paint = () => document.querySelector('#m')?.replaceChildren(document.createTextNode(
+    `LCP: ${cwv.lcp == null ? '—' : Math.round(cwv.lcp) + ' ms'}\n` +
+    `CLS: ${cwv.cls == null ? '—' : cwv.cls.toFixed(3)}\n` +
+    `INP（近似）: ${cwv.inp == null ? '—' : Math.round(cwv.inp) + ' ms'}`));
+  function watch(type, cb, extra = {}) {
+    if (!has(type)) return;
+    new PerformanceObserver((l) => cb(l.getEntries())).observe({ type, buffered: true, ...extra });
+  }
+  watch('largest-contentful-paint', (es) => { for (const e of es) cwv.lcp = e.startTime; paint(); });
+  let sum = 0, start = 0, last = 0;
+  watch('layout-shift', (es) => {
+    for (const e of es) {
+      if (e.hadRecentInput) continue;
+      const t = e.startTime;
+      if (sum > 0 && t - last < 1000 && t - start < 5000) sum += e.value;
+      else { sum = e.value; start = t; }
+      last = t;
+      cwv.cls = Math.max(cwv.cls ?? 0, sum);
+    }
+    paint();
+  });
+  const interactions = new Map();
+  watch('event', (es) => {
+    for (const e of es) if (e.interactionId)
+      interactions.set(e.interactionId, Math.max(interactions.get(e.interactionId) || 0, e.duration));
+    cwv.inp = Math.max(0, ...interactions.values());
+    paint();
+  }, { durationThreshold: 16 });
+</script>
+<body>
+<div id="m" aria-live="off">观察器就绪…</div>
+<div id="banner"></div>
+<main>
+  <div id="hero"></div>
+  <section class="card">
+    <h1>Core Web Vitals 本地实验</h1>
+    <p>正常打开；加 <code>?slow=1</code> 测慢 LCP；加 <code>?shift=1</code> 测 CLS；点击按钮测 INP。</p>
+    <button id="slow">模拟 350ms 点击处理</button><p id="clicks">点击次数：0</p>
+  </section>
+</main>
+<script>
+  const params = new URLSearchParams(location.search);
+  const hero = document.querySelector('#hero');
+  function mountHero() {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360">
+      <rect width="640" height="360" fill="#dbeafe"/>
+      <text x="320" y="190" text-anchor="middle" font-size="36">Hero</text></svg>`;
+    const img = new Image();
+    img.width = 640; img.height = 360; img.alt = '课程主视觉';
+    img.src = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+    hero.append(img);
+  }
+  if (params.has('slow')) setTimeout(mountHero, 3000); else mountHero();
+  if (params.has('shift')) setTimeout(() => {
+    const b = document.createElement('div');
+    b.className = 'banner';
+    b.textContent = '没有预留空间的横幅，把下面内容顶下去。';
+    document.querySelector('#banner').append(b);
+  }, 1200);
+  let clicks = 0;
+  document.querySelector('#slow').onclick = () => {
+    const t0 = performance.now();
+    while (performance.now() - t0 < 350) {}
+    document.querySelector('#clicks').textContent = `点击次数：${++clicks}`;
+  };
+</script>
+</body>
+</html>
