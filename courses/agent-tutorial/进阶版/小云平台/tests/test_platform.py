@@ -414,11 +414,18 @@ class PlatformE2ETests(unittest.TestCase):
         lowered = {k.lower(): v for k, v in headers.items()}
         self.assertEqual(lowered.get("x-trace-id"), trace_id)
 
-        status, _, data = self.request(self.gateway_port, "GET", f"/api/traces/{trace_id}")
-        self.assertEqual(status, 200)
-        names = {s["name"] for s in json.loads(data)["spans"]}
-        for expected in ("gateway.request", "auth.rate_limit", "quota.reserve",
-                         "upstream.call", "billing.settle"):
+        expected_spans = ("gateway.request", "auth.rate_limit", "quota.reserve",
+                          "upstream.call", "billing.settle")
+        # gateway.request span 在响应发出后才落库，轮询等待全部 span 写完
+        deadline = time.time() + 2.0
+        while True:
+            status, _, data = self.request(self.gateway_port, "GET", f"/api/traces/{trace_id}")
+            self.assertEqual(status, 200)
+            names = {s["name"] for s in json.loads(data)["spans"]}
+            if all(name in names for name in expected_spans) or time.time() > deadline:
+                break
+            time.sleep(0.02)
+        for expected in expected_spans:
             self.assertIn(expected, names)
 
         status, _, data = self.request(self.gateway_port, "GET", "/metrics")
